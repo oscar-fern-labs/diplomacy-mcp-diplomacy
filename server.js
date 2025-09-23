@@ -184,9 +184,114 @@ function applySimpleAdjudication(board, ordersByPower) {
     unitEntry.unit.loc = mv.to;
     unitByLoc.delete(keyFrom);
     unitByLoc.set(mv.to, unitEntry);
+// Prepare Express app early for HTTP endpoints
+const app = express();
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+function rpcErrorObj(id, code, message, data) {
+  return { jsonrpc: '2.0', id, error: { code, message, data } };
+}
+function rpcResultObj(id, result) {
+  return { jsonrpc: '2.0', id, result };
+}
+
+async function handleRpcMessage(msg, sendFn) {
+  const { id, method, params } = msg || {};
+  if (!method) {
+    sendFn(rpcErrorObj(id || null, -32600, 'Invalid Request'));
+    return;
+  }
+  try {
+    if (method === 'initialize') {
+      const result = {
+        protocolVersion: '2024-11-05',
+        capabilities: { tools: {}, logging: {} },
+        serverInfo: { name: 'diplomacy-mcp', version: '0.1.0' }
+      };
+      sendFn(rpcResultObj(id, result));
+      return;
+    }
+    if (method === 'tools/list') {
+      sendFn(rpcResultObj(id, { tools: toolDefs() }));
+      return;
+    }
+    if (method === 'tools/call') {
+      const name = params?.name;
+      const args = params?.arguments || {};
+      const toolRes = await handleToolCall(name, args);
+      sendFn(rpcResultObj(id, toolRes));
+      return;
+    }
+    if (method === 'ping') {
+      sendFn(rpcResultObj(id, {}));
+      return;
+    }
+    sendFn(rpcErrorObj(id, -32601, 'Method not found'));
+  } catch (e) {
+    sendFn(rpcErrorObj(id, -32000, e?.message || 'Server error'));
+  }
+}
+
   }
   return board;
 }
+
+// ----- Streamable HTTP (SSE + POST) ------
+const sessions = new Map(); // sessionId -> { res }
+function sseSend(sessionId, payload) {
+  const entry = sessions.get(sessionId);
+  if (!entry) return false;
+  const line = `data: ${JSON.stringify(payload)}\n\n`;
+  try { entry.res.write(line); return true; } catch (_) { return false; }
+}
+
+app.get('/sse', (req, res) => {
+  // Create or reuse session
+  let sessionId = (req.query.session || '').toString();
+  if (!sessionId) {
+    sessionId = randomUUID();
+  }
+  // If an existing session stream exists, end it
+  const existing = sessions.get(sessionId);
+  if (existing && existing.res) {
+    try { existing.res.end(); } catch {}
+  }
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  sessions.set(sessionId, { res });
+  // Announce session
+  res.write(`event: open\n`);
+  res.write(`data: ${JSON.stringify({ session: sessionId })}\n\n`);
+  req.on('close', () => {
+    const cur = sessions.get(sessionId);
+    if (cur && cur.res === res) {
+      sessions.delete(sessionId);
+    }
+  });
+});
+
+app.post('/rpc', express.json({ limit: '1mb' }), async (req, res) => {
+  const sessionId = (req.query.session || '').toString();
+  if (!sessionId || !sessions.has(sessionId)) {
+    return res.status(400).json({ error: 'missing or unknown session' });
+  }
+  const msg = req.body;
+  const sendFn = (obj) => sseSend(sessionId, obj);
+  // Handle one JSON-RPC message per POST
+  try {
+    await handleRpcMessage(msg, sendFn);
+    return res.json({ ok: true });
+  } catch (e) {
+    // send error via SSE too if id present
+    if (msg && typeof msg === 'object' && 'id' in msg) {
+      sendFn({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: e?.message || 'Server error' } });
+    }
+    return res.status(500).json({ ok: false });
+  }
+});
+
 
 // ----- Minimal MCP over WebSocket (JSON-RPC 2.0) ------
 const app = express();
@@ -313,6 +418,34 @@ async function handleToolCall(name, args) {
       const { rows } = await pool.query('SELECT phase, board_state, created_at FROM history WHERE game_id=$1 ORDER BY created_at DESC LIMIT $2', [g.rows[0].id, Math.min(100, Number(limit) || 25)]);
       const text = rows.map(r => `[${r.created_at.toISOString()}] ${r.phase}: ${r.board_state}`).join('\n');
       return { content: [{ type: 'text', text: text || 'No history' }] };
+      }
+      default:
+        throw new Error(`Unknown tool: ${name}`);
+    }
+}
+
+// WebSocket transport uses the same RPC handler
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+wss.on('connection', (ws) => {
+  ws.on('message', async (data) => {
+    let msg;
+    try { msg = JSON.parse(data.toString()); } catch {
+      ws.send(JSON.stringify(rpcErrorObj(null, -32700, 'Parse error')));
+      return;
+    }
+    await handleRpcMessage(msg, (obj) => ws.send(JSON.stringify(obj)));
+  });
+});
+
+(async () => {
+  await initDb();
+  server.listen(PORT, HOST, () => {
+    console.log(`MCP server listening on ws://${HOST}:${PORT}/ws (and HTTP SSE on /sse, POST /rpc)`);
+  });
+})();
+
     }
     default:
       throw new Error(`Unknown tool: ${name}`);
@@ -387,4 +520,7 @@ wss.on('connection', (ws) => {
     console.log(`MCP server listening on ws://${HOST}:${PORT}/ws`);
   });
 })();
+
+
+
 
