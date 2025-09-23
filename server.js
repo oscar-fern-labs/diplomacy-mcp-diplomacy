@@ -182,6 +182,8 @@ function applySimpleAdjudication(board, ordersByPower) {
 // ----- Streamable HTTP (SSE + POST) ------
 const app = express();
 app.get('/health', (_req, res) => res.json({ ok: true }));
+app.use(express.static("public"));
+
 
 const sessions = new Map(); // sessionId -> { res }
 function sseSend(sessionId, payload) {
@@ -444,4 +446,5 @@ app.post('/rpc', express.json({ limit: '1mb' }), async (req, res) => {
     console.log(`MCP server listening on ws://${HOST}:${PORT}/ws (and HTTP SSE on /sse, POST /rpc)`);
   });
 })();
+
 

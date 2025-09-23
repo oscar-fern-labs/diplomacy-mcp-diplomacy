@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Diplomacy MCP Viewer</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <h1>Diplomacy MCP Viewer</h1>
+    <p>Minimal read-only UI to observe game state and logs via MCP SSE/RPC.</p>
+  </header>
+
+  <section class="connect">
+    <div class="row">
+      <label>Session ID</label>
+      <input id="sessionId" type="text" readonly />
+      <button id="regenSession">New Session</button>
+    </div>
+    <div class="row">
+      <button id="connectBtn">Connect & Initialize</button>
+      <span id="connStatus" class="status">Disconnected</span>
+    </div>
+    <div class="row small">SSE: <code id="sseUrl"></code></div>
+    <div class="row small">RPC: <code id="rpcUrl"></code></div>
+  </section>
+
+  <section class="controls">
+    <div class="row">
+      <label>Game Code</label>
+      <input id="gameCode" type="text" placeholder="e.g. TEST01" />
+      <button id="inspectBtn">Inspect Board</button>
+      <button id="messagesBtn">List Messages</button>
+      <button id="historyBtn">History</button>
+    </div>
+  </section>
+
+  <section class="panels">
+    <div class="panel">
+      <h2>Current Board</h2>
+      <pre id="boardOut" class="pre"></pre>
+    </div>
+    <div class="panel">
+      <h2>Messages</h2>
+      <pre id="messagesOut" class="pre"></pre>
+    </div>
+    <div class="panel">
+      <h2>History</h2>
+      <pre id="historyOut" class="pre"></pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>SSE Stream Log</h2>
+    <pre id="streamLog" class="pre"></pre>
+  </section>
+
+  <footer>
+    <p>Backend WS: <code>wss://mcp-ws-morphvm-fy37137h.http.cloud.morph.so/ws</code> • SSE: <code>https://mcp-ws-morphvm-fy37137h.http.cloud.morph.so/sse</code></p>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
+
