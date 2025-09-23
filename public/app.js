@@ -36,14 +36,14 @@
     es.onopen = ()=>{ connStatus.textContent = 'Connected'; log('[SSE open]'); };
     es.onerror = (e)=>{ connStatus.textContent = 'Error'; log('[SSE error]'); };
     es.onmessage = (ev)=>{
-      try { const data = JSON.parse(ev.data); log({ event:'message', data });
-        if (data.result && data.result.result && data.result.result.content){
-          const textParts = data.result.result.content.filter(c=>c.type==='text').map(c=>c.text).join('\n');
-          if (data.id && window._awaiting && window._awaiting[data.id]){
-            window._awaiting[data.id](data.result.result);
-            delete window._awaiting[data.id];
+      try {
+        const msg = JSON.parse(ev.data);
+        log({ event:'message', msg });
+        if (msg && typeof msg === 'object' && 'id' in msg) {
+          if (window._awaiting && window._awaiting[msg.id]) {
+            window._awaiting[msg.id](msg.result || { error: msg.error });
+            delete window._awaiting[msg.id];
           }
-          if (data.method === 'tools/call' || data.result?.result){ /* noop */ }
         }
       } catch(err){ log('parse error: ' + err); }
     };
