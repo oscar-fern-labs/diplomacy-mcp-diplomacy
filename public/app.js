@@ -101,8 +101,42 @@
   el('messagesBtn').onclick = listMessages;
   el('historyBtn').onclick = history;
 
+  // create game and auto-refresh helpers
+  async function createGame(){
+    const code = el('newGameCode').value.trim();
+    const res = await rpc({ jsonrpc:'2.0', method:'tools/call', params:{ name:'create_game', arguments:{ ...(code?{code}:{}) } }, id: genId() });
+    const text = res.content?.find(c=>c.type==='text')?.text || '';
+    el('createGameStatus').textContent = text;
+    if (res.data?.code) { el('gameCode').value = res.data.code; }
+    // fetch current panels
+    await inspectBoard();
+    await listMessages();
+    await history();
+  }
+
+  let intervalId = null;
+  function setAutoRefresh(on){
+    if (intervalId) { clearInterval(intervalId); intervalId = null; }
+    if (on) {
+      intervalId = setInterval(async ()=>{
+        if (!el('gameCode').value.trim()) return;
+        await inspectBoard();
+        await listMessages();
+        await history();
+      }, 5000);
+    }
+  }
+
+
+  // wire ui
+  el('createGameBtn').onclick = createGame;
+  el('autoRefresh').onchange = (e)=> setAutoRefresh(e.target.checked);
+
+
   // boot
   setSession(genId());
   updateUrls();
 })();
+
+
 

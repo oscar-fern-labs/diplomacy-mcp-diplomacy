@@ -34,6 +34,17 @@
       <button id="messagesBtn">List Messages</button>
       <button id="historyBtn">History</button>
     </div>
+      <div class="row">
+        <label>New Game</label>
+        <input id="newGameCode" type="text" placeholder="optional code, e.g. TEST01" />
+        <button id="createGameBtn">Create Game</button>
+        <span id="createGameStatus" class="status"></span>
+      </div>
+      <div class="row">
+        <label>Auto-refresh</label>
+        <input id="autoRefresh" type="checkbox" />
+        <label for="autoRefresh" class="small">Refresh Board, Messages, History every 5s</label>
+      </div>
   </section>
 
   <section class="panels">
@@ -63,4 +74,5 @@
   <script src="/app.js"></script>
 </body>
 </html>
+
 
